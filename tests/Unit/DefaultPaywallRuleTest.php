@@ -18,7 +18,10 @@ final class DefaultPaywallRuleTest extends TestCase {
 	protected function setUp(): void {
 		$GLOBALS['__x402_pay_terms']   = array();
 		$GLOBALS['__x402_pay_options'] = array();
-		$GLOBALS['__x402_pay_posts']   = array();
+		$GLOBALS['__x402_pay_posts']   = array(
+			7  => array( 'post_type' => 'post', 'post_status' => 'publish' ),
+			42 => array( 'post_type' => 'post', 'post_status' => 'publish' ),
+		);
 	}
 
 	private function set_options( array $overrides ): void {
@@ -116,6 +119,17 @@ final class DefaultPaywallRuleTest extends TestCase {
 
 	public function test_all_posts_mode_ignores_drafts(): void {
 		$this->set_options( array( 'paywall_mode' => SettingsRepository::PAYWALL_MODE_ALL_POSTS ) );
+		$GLOBALS['__x402_pay_posts'][ 99 ] = array(
+			'post_type'   => 'post',
+			'post_status' => 'draft',
+		);
+		$rule = $this->make_rule();
+		$this->assertNull( $rule( null, array( 'post_id' => 99 ) ) );
+	}
+
+	public function test_category_mode_ignores_drafts(): void {
+		$this->set_options( array() );
+		$GLOBALS['__x402_pay_terms']       = array( array( self::DEFAULT_TERM_ID, 'category', 99 ) );
 		$GLOBALS['__x402_pay_posts'][ 99 ] = array(
 			'post_type'   => 'post',
 			'post_status' => 'draft',
