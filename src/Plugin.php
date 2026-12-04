@@ -140,7 +140,7 @@ final class Plugin {
 					}
 				}
 
-				$resource_url = home_url( add_query_arg( array() ) );
+				$resource_url = self::current_request_url();
 				$post_id      = is_singular() ? (int) get_queried_object_id() : 0;
 				$path         = (string) ( wp_parse_url(
 					$resource_url,
@@ -226,6 +226,16 @@ final class Plugin {
 			return TestConnectorRegistrar::ID;
 		}
 		return '';
+	}
+
+	/**
+	 * Absolute URL of the current request: the site's scheme and host followed by the requested path and query.
+	 */
+	private static function current_request_url(): string {
+		$home   = wp_parse_url( home_url( '/' ) );
+		$origin = ( $home['scheme'] ?? 'http' ) . '://' . ( $home['host'] ?? '' )
+			. ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
+		return $origin . add_query_arg( array() );
 	}
 
 	/**
