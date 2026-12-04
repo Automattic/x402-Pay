@@ -55,7 +55,7 @@ The wallet must hold Base Sepolia USDC. No ETH needed — the x402.org facilitat
 
 Outside the paywalled permalink, a paywalled post's content is replaced with its teaser (manual excerpt or first 55 words) and a link to the post: feeds, home/archive/search listings, secondary loops and the REST API. Payment and grants only unlock the permalink of the post they were paid for. While a paywall mode is on, Latest Posts blocks set to "full post" render excerpts, because that block skips `the_content`. Password-protected posts never expose a teaser.
 
-Responses for paywalled posts (402, grant, settlement or bypass), and listings that include them, send no-store cache headers and define `DONOTCACHEPAGE`. A CDN set to ignore origin cache headers can still store an unlocked page; exclude paywalled URLs there.
+Responses for paywalled posts (402, grant, settlement or bypass) send no-store cache headers and define `DONOTCACHEPAGE`. Listings that include paywalled posts do the same when visitors can see them differently: in "Only bots" mode, or when the current visitor sees unlocked content. Listings every anonymous visitor sees identically stay cacheable. A CDN set to ignore origin cache headers can still store an unlocked page; exclude paywalled URLs there.
 
 Renaming the category in settings does not relabel existing posts — reassign them yourself if you rename.
 

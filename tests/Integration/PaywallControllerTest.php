@@ -923,6 +923,36 @@ final class PaywallControllerTest extends TestCase {
 		$this->assertSame( '<p>Free article.</p>', $free );
 	}
 
+	public function test_content_guard_shows_content_to_reader_let_in_by_bypass_filter(): void {
+		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
+		add_filter(
+			PaywallController::BYPASS_HOOK,
+			static fn ( $bypass, $request ) => 'partner' === ( $request['headers']['X-Partner-Key'] ?? '' ) ? true : $bypass,
+			10,
+			2
+		);
+		$GLOBALS['__x402_pay_posts'][7] = array(
+			'post_type'   => 'post',
+			'post_status' => 'publish',
+		);
+		$controller = $this->controller();
+		$controller->handle(
+			array(
+				'path'    => '/p/7/',
+				'method'  => 'GET',
+				'post_id' => 7,
+				'headers' => array( 'X-Partner-Key' => 'partner' ),
+			)
+		);
+
+		$GLOBALS['post'] = get_post( 7 );
+		$content         = ( new ContentGuard( $controller, new SettingsRepository() ) )->filter_content( '<p>Full paid article.</p>' );
+		unset( $GLOBALS['post'] );
+
+		$this->assertFalse( $GLOBALS['x402_pay_response']['exited'] );
+		$this->assertSame( '<p>Full paid article.</p>', $content );
+	}
+
 	public function test_content_guard_shows_content_of_post_unlocked_by_grant(): void {
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
 		$GLOBALS['__x402_pay_posts'][7] = array(

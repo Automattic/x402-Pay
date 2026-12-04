@@ -42,7 +42,7 @@ final class ContentGuard {
 			return $content;
 		}
 		$post_id = (int) $post->ID;
-		$this->controller->mark_uncacheable_if_in_scope( $post_id );
+		$this->controller->mark_uncacheable_if_content_varies( $post_id );
 		if ( ! $this->controller->is_locked( $post_id ) ) {
 			return $content;
 		}

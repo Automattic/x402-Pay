@@ -136,7 +136,7 @@ final class Plugin {
 			static function () use ( $controller ): void {
 				if ( ! is_singular() ) {
 					foreach ( $GLOBALS['wp_query']->posts ?? array() as $listed_post ) {
-						$controller->mark_uncacheable_if_in_scope( (int) ( $listed_post->ID ?? 0 ) );
+						$controller->mark_uncacheable_if_content_varies( (int) ( $listed_post->ID ?? 0 ) );
 					}
 				}
 
