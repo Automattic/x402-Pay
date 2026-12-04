@@ -4,7 +4,7 @@ Tags: paywall, x402, usdc, micropayments, http-402
 Requires at least: 7.0
 Tested up to: 7.0
 Requires PHP: 8.1
-Stable tag: 0.1.3
+Stable tag: 0.1.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -106,6 +106,9 @@ The admin UI is built from `assets/src/index.jsx` via `npm run build`; the bundl
 3. The paywall page a human reader sees, with pay buttons for popular wallets.
 
 == Changelog ==
+
+= 0.1.4 =
+* Security hardening: paywalled post content is no longer exposed through feeds, archives, search results or the REST API; payment grants are tied to the post they were bought for; the 402 page no longer shows excerpts of password-protected posts; paywalled responses are marked uncacheable.
 
 = 0.1.3 =
 * Use canonical coinbase.com legal URLs so the terms and privacy links pass Plugin Directory link validation.
