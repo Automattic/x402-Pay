@@ -100,6 +100,14 @@ The plugin talks to two external facilitator endpoints, and only when a request 
 
 ## Changelog
 
+### 0.1.4
+
+- Security hardening: paywalled post content is no longer exposed through feeds, archives, search results or the REST API; payment grants are tied to the post they were bought for; the 402 page no longer shows excerpts of password-protected posts; paywalled responses are marked uncacheable.
+
+### 0.1.3
+
+- Use canonical coinbase.com legal URLs so the terms and privacy links pass Plugin Directory link validation.
+
 ### 0.1.2
 
 - Public 402 page assets now use WordPress enqueue APIs for Plugin Directory review compliance.
