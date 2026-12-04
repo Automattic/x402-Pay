@@ -6,6 +6,7 @@ namespace X402Pay\Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use X402Pay\Connectors\ConnectorRegistry;
 use X402Pay\Facilitator\FacilitatorResolver;
+use X402Pay\Http\ContentGuard;
 use X402Pay\Http\PaywallController;
 use X402Pay\Payment\PaymentProviderRegistry;
 use X402Pay\Services\FacilitatorHooks;
@@ -316,7 +317,7 @@ final class PaywallControllerTest extends TestCase {
 
 	public function test_allows_request_with_live_grant_via_header_token(): void {
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
-		$token = ( new GrantStore() )->issue( '/foo', 60, array() );
+		$token = ( new GrantStore() )->issue( '/foo', 0, 60, array() );
 
 		$this->controller()->handle(
 			array(
@@ -333,7 +334,7 @@ final class PaywallControllerTest extends TestCase {
 
 	public function test_allows_request_with_live_grant_via_cookie(): void {
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
-		$token                                      = ( new GrantStore() )->issue( '/foo', 60, array() );
+		$token                                      = ( new GrantStore() )->issue( '/foo', 0, 60, array() );
 		$_COOKIE[ PaywallController::GRANT_COOKIE ] = $token;
 
 		$this->controller()->handle(
@@ -363,7 +364,7 @@ final class PaywallControllerTest extends TestCase {
 		// to redeem the grant for that path. Wallet addresses are public, so
 		// that bypass must not work anymore.
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
-		( new GrantStore() )->issue( '/foo', 60, array( 'wallet' => '0xbuyer' ) );
+		( new GrantStore() )->issue( '/foo', 0, 60, array( 'wallet' => '0xbuyer' ) );
 
 		$this->controller()->handle(
 			array(
@@ -379,7 +380,7 @@ final class PaywallControllerTest extends TestCase {
 
 	public function test_token_for_one_path_does_not_redeem_against_another(): void {
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
-		$token = ( new GrantStore() )->issue( '/foo', 60, array() );
+		$token = ( new GrantStore() )->issue( '/foo', 0, 60, array() );
 
 		$this->controller()->handle(
 			array(
@@ -395,7 +396,7 @@ final class PaywallControllerTest extends TestCase {
 
 	public function test_token_for_one_query_resource_does_not_redeem_against_another(): void {
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
-		$token = ( new GrantStore() )->issue( 'https://example.test/?p=1', 60, array() );
+		$token = ( new GrantStore() )->issue( 'https://example.test/?p=1', 1, 60, array() );
 
 		$this->controller()->handle(
 			array(
@@ -410,6 +411,23 @@ final class PaywallControllerTest extends TestCase {
 		$this->assertSame( 402, $GLOBALS['x402_pay_response']['status'] );
 		$body = $this->assert_402_envelope();
 		$this->assertSame( 'https://example.test/?p=2', $body['accepts'][0]['resource'] );
+	}
+
+	public function test_grant_for_one_post_does_not_unlock_another_post_at_the_same_url(): void {
+		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
+		$token = ( new GrantStore() )->issue( 'https://example.test/paid-post/', 1, 60, array() );
+
+		$this->controller()->handle(
+			array(
+				'path'         => '/paid-post/',
+				'resource_url' => 'https://example.test/paid-post/',
+				'method'       => 'POST',
+				'post_id'      => 2,
+				'headers'      => array( PaywallController::GRANT_HEADER => $token ),
+			)
+		);
+
+		$this->assertSame( 402, $GLOBALS['x402_pay_response']['status'] );
 	}
 
 	public function test_invalid_receiving_wallet_leaves_paywall_inert(): void {
@@ -431,7 +449,7 @@ final class PaywallControllerTest extends TestCase {
 
 	public function test_client_profile_filter_not_invoked_when_grant_short_circuits(): void {
 		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
-		$token = ( new GrantStore() )->issue( '/foo', 60, array() );
+		$token = ( new GrantStore() )->issue( '/foo', 0, 60, array() );
 
 		$filter_runs = 0;
 		add_filter(
@@ -540,8 +558,8 @@ final class PaywallControllerTest extends TestCase {
 		// The token from the response header must redeem against the exact paid
 		// resource, not just the path portion.
 		$token = substr( $grant_line, strlen( PaywallController::GRANT_HEADER . ': ' ) );
-		$this->assertTrue( ( new GrantStore() )->redeem( $token, 'https://example.test/foo?preview=1' ) );
-		$this->assertFalse( ( new GrantStore() )->redeem( $token, '/foo' ) );
+		$this->assertTrue( ( new GrantStore() )->redeem( $token, 'https://example.test/foo?preview=1', 0 ) );
+		$this->assertFalse( ( new GrantStore() )->redeem( $token, '/foo', 0 ) );
 	}
 
 	public function test_settle_success_emits_x_payment_response_receipt(): void {
@@ -846,6 +864,88 @@ final class PaywallControllerTest extends TestCase {
 		$this->assertStringContainsString( '0.01', $html );
 		// Spec response is body-only; no separate `payment-required` HTTP header.
 		$this->assertArrayNotHasKey( 'PAYMENT-REQUIRED', $GLOBALS['x402_pay_response']['headers'] );
+	}
+
+	public function test_html_402_omits_excerpt_of_password_protected_post(): void {
+		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
+		$GLOBALS['__x402_pay_posts'][7] = array(
+			'post_type'     => 'post',
+			'post_status'   => 'publish',
+			'post_title'    => 'Protected story',
+			'post_excerpt'  => 'Secret manual excerpt.',
+			'post_content'  => 'Secret body text.',
+			'post_password' => 'hunter2',
+		);
+		$this->controller()->handle(
+			array(
+				'path'    => '/p/7',
+				'method'  => 'GET',
+				'post_id' => 7,
+				'headers' => array(
+					'User-Agent'     => 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+					'Sec-Fetch-Mode' => 'navigate',
+					'Sec-Fetch-Dest' => 'document',
+				),
+			)
+		);
+		$html = (string) $GLOBALS['x402_pay_response']['body'];
+		$this->assertStringContainsString( 'Protected story', $html );
+		$this->assertStringNotContainsString( 'Secret', $html );
+	}
+
+	public function test_content_guard_withholds_paywalled_post_content_outside_its_permalink(): void {
+		add_filter(
+			'x402_pay_rule_for_request',
+			static fn ( $rule, $ctx ) => 7 === $ctx['post_id'] ? array( 'price' => '0.01' ) : $rule,
+			10,
+			2
+		);
+		$GLOBALS['__x402_pay_posts'][7] = array(
+			'post_type'    => 'post',
+			'post_status'  => 'publish',
+			'post_excerpt' => 'Public teaser.',
+		);
+		$GLOBALS['__x402_pay_posts'][8] = array(
+			'post_type'   => 'post',
+			'post_status' => 'publish',
+		);
+		$guard = new ContentGuard( $this->controller(), new SettingsRepository() );
+
+		$GLOBALS['post'] = get_post( 7 );
+		$locked          = $guard->filter_content( '<p>Full paid article.</p>' );
+		$GLOBALS['post'] = get_post( 8 );
+		$free            = $guard->filter_content( '<p>Free article.</p>' );
+		unset( $GLOBALS['post'] );
+
+		$this->assertStringNotContainsString( 'Full paid article.', $locked );
+		$this->assertStringContainsString( 'Public teaser.', $locked );
+		$this->assertStringContainsString( 'https://example.test/p/7/', $locked );
+		$this->assertSame( '<p>Free article.</p>', $free );
+	}
+
+	public function test_content_guard_shows_content_of_post_unlocked_by_grant(): void {
+		add_filter( 'x402_pay_rule_for_request', static fn () => array( 'price' => '0.01' ), 10, 2 );
+		$GLOBALS['__x402_pay_posts'][7] = array(
+			'post_type'   => 'post',
+			'post_status' => 'publish',
+		);
+		$token      = ( new GrantStore() )->issue( 'https://example.test/p/7/', 7, 60, array() );
+		$controller = $this->controller();
+		$controller->handle(
+			array(
+				'path'         => '/p/7/',
+				'resource_url' => 'https://example.test/p/7/',
+				'method'       => 'GET',
+				'post_id'      => 7,
+				'headers'      => array( PaywallController::GRANT_HEADER => $token ),
+			)
+		);
+
+		$GLOBALS['post'] = get_post( 7 );
+		$content         = ( new ContentGuard( $controller, new SettingsRepository() ) )->filter_content( '<p>Full paid article.</p>' );
+		unset( $GLOBALS['post'] );
+
+		$this->assertSame( '<p>Full paid article.</p>', $content );
 	}
 
 	public function test_everyone_audience_human_document_navigation_serves_html_402(): void {

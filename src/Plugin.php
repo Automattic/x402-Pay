@@ -21,6 +21,7 @@ use X402Pay\Connectors\ConnectorRegistry;
 use X402Pay\Connectors\TestConnectorRegistrar;
 use X402Pay\Facilitator\FacilitatorResolver;
 use X402Pay\Services\FacilitatorHooks;
+use X402Pay\Http\ContentGuard;
 use X402Pay\Http\PaywallController;
 use X402Pay\Payment\Providers\EvmWallet\Provider as EvmWalletProvider;
 use X402Pay\Services\AllPostsModeNoticeEmitter;
@@ -75,6 +76,8 @@ final class Plugin {
 		EvmWalletProvider::register();
 
 		$indicator->register();
+
+		( new ContentGuard( $controller, $settings ) )->register();
 
 		add_action(
 			'update_option_' . SettingsRepository::OPTION_NAME,
@@ -131,6 +134,12 @@ final class Plugin {
 		add_action(
 			'template_redirect',
 			static function () use ( $controller ): void {
+				if ( ! is_singular() ) {
+					foreach ( $GLOBALS['wp_query']->posts ?? array() as $listed_post ) {
+						$controller->mark_uncacheable_if_in_scope( (int) ( $listed_post->ID ?? 0 ) );
+					}
+				}
+
 				$resource_url = home_url( add_query_arg( array() ) );
 				$post_id      = is_singular() ? (int) get_queried_object_id() : 0;
 				$path         = (string) ( wp_parse_url(

@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
 if ( ! defined( 'X402_PAY_FILE' ) ) {
 	define( 'X402_PAY_FILE', __DIR__ . '/../x402-pay.php' );
 }
@@ -270,6 +273,9 @@ if ( ! function_exists( 'get_post' ) ) {
 	 * @param int|\WP_Post|null $post Post ID or object.
 	 */
 	function get_post( $post = null, $output = OBJECT, $filter = 'raw' ) {
+		if ( null === $post ) {
+			$post = $GLOBALS['post'] ?? null;
+		}
 		if ( is_object( $post ) && isset( $post->ID ) ) {
 			return $post;
 		}
@@ -292,6 +298,12 @@ if ( ! function_exists( 'get_post' ) ) {
 			}
 		}
 		return $obj;
+	}
+}
+if ( ! function_exists( 'post_password_required' ) ) {
+	function post_password_required( $post = null ): bool {
+		$post = get_post( $post );
+		return is_object( $post ) && '' !== (string) ( $post->post_password ?? '' );
 	}
 }
 if ( ! function_exists( 'get_site_icon_url' ) ) {

@@ -77,6 +77,14 @@ If the request does not carry a valid `Payment-Signature` header, the plugin ret
 
 Only if you set Audience to "Everyone." The default is "Only bots/crawlers" so humans see posts as normal and only detected bot/agent traffic gets a 402.
 
+= Where else is paywalled content protected? =
+
+Outside the paywalled permalink, the content of a paywalled post is replaced with its teaser (the manual excerpt, or its first 55 words) and a link to the post. This covers feeds, home, archive and search listings, secondary loops on other pages, and the WordPress REST API. Payment and grants only unlock the post's own permalink. While a paywall mode is on, Latest Posts blocks set to show full content show excerpts instead. Password-protected posts never show a teaser.
+
+= Does the paywall work with page caches and CDNs? =
+
+Responses for paywalled posts, and listings that include them, send no-store cache headers and set `DONOTCACHEPAGE`. A CDN configured to ignore origin cache headers can still store an unlocked page; exclude paywalled URLs from it.
+
 = Do I need ETH to receive payments? =
 
 No. x402 uses EIP-3009 `transferWithAuthorization`; the facilitator pays gas. You only need USDC inbound.
