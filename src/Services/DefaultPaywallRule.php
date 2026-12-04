@@ -80,9 +80,11 @@ final class DefaultPaywallRule {
 	 * Does the selected mode say this post should be gated?
 	 */
 	private function matches( int $post_id ): bool {
+		if ( 'publish' !== get_post_status( $post_id ) ) {
+			return false;
+		}
 		return match ( $this->settings->paywall_mode() ) {
-			SettingsRepository::PAYWALL_MODE_ALL_POSTS => 'post' === get_post_type( $post_id )
-				&& 'publish' === get_post_status( $post_id ),
+			SettingsRepository::PAYWALL_MODE_ALL_POSTS => 'post' === get_post_type( $post_id ),
 			default => has_term( $this->settings->paywall_category_term_id(), 'category', $post_id ),
 		};
 	}
