@@ -273,6 +273,9 @@ if ( ! function_exists( 'get_post' ) ) {
 	 * @param int|\WP_Post|null $post Post ID or object.
 	 */
 	function get_post( $post = null, $output = OBJECT, $filter = 'raw' ) {
+		if ( null === $post ) {
+			$post = $GLOBALS['post'] ?? null;
+		}
 		if ( is_object( $post ) && isset( $post->ID ) ) {
 			return $post;
 		}
@@ -295,6 +298,12 @@ if ( ! function_exists( 'get_post' ) ) {
 			}
 		}
 		return $obj;
+	}
+}
+if ( ! function_exists( 'post_password_required' ) ) {
+	function post_password_required( $post = null ): bool {
+		$post = get_post( $post );
+		return is_object( $post ) && '' !== (string) ( $post->post_password ?? '' );
 	}
 }
 if ( ! function_exists( 'get_site_icon_url' ) ) {

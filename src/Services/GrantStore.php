@@ -20,7 +20,7 @@ namespace X402Pay\Services;
  * leak doesn't expose redeemable bearer credentials.
  *
  * Storage shape (per token, behind the hashed transient key):
- * `[ 'path' => string, 'issued_at' => int, ...$meta ]`
+ * `[ 'path' => string, 'post_id' => int, 'issued_at' => int, ...$meta ]`
  */
 final class GrantStore {
 
@@ -31,15 +31,16 @@ final class GrantStore {
 	 * is responsible for delivering it to the client (e.g. as a response
 	 * header and/or Set-Cookie).
 	 *
-	 * @param string $path Request path the grant covers — verified at redeem
-	 *                     time so a token leaked from one URL can't be
-	 *                     replayed against another.
-	 * @param int    $ttl  Lifetime in seconds; non-positive returns ''.
-	 * @param array  $meta Free-form metadata (e.g. tx hash) merged with the
-	 *                     stored value.
+	 * @param string $path    Request path the grant covers — verified at redeem
+	 *                        time so a token leaked from one URL can't be
+	 *                        replayed against another.
+	 * @param int    $post_id Queried post the rule was evaluated for.
+	 * @param int    $ttl     Lifetime in seconds; non-positive returns ''.
+	 * @param array  $meta    Free-form metadata (e.g. tx hash) merged with the
+	 *                        stored value.
 	 * @return string The token, or '' when the grant could not be issued.
 	 */
-	public function issue( string $path, int $ttl, array $meta = array() ): string {
+	public function issue( string $path, int $post_id, int $ttl, array $meta = array() ): string {
 		if ( $ttl <= 0 ) {
 			return '';
 		}
@@ -49,6 +50,7 @@ final class GrantStore {
 			$key,
 			$meta + array(
 				'path'      => $path,
+				'post_id'   => $post_id,
 				'issued_at' => time(),
 			),
 			$ttl
@@ -57,11 +59,10 @@ final class GrantStore {
 	}
 
 	/**
-	 * True only when $token resolves to a live grant whose stored path
-	 * matches $path exactly. A leaked token presented against any other
-	 * path is rejected so the bypass can't be reused across URLs.
+	 * True only when $token resolves to a live grant issued for exactly this
+	 * path and queried post.
 	 */
-	public function redeem( string $token, string $path ): bool {
+	public function redeem( string $token, string $path, int $post_id ): bool {
 		if ( '' === $token ) {
 			return false;
 		}
@@ -69,7 +70,8 @@ final class GrantStore {
 		if ( ! is_array( $stored ) ) {
 			return false;
 		}
-		return ( $stored['path'] ?? '' ) === $path;
+		return ( $stored['path'] ?? '' ) === $path
+			&& ( $stored['post_id'] ?? null ) === $post_id;
 	}
 
 	/**

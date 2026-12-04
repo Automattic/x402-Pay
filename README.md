@@ -53,6 +53,10 @@ The wallet must hold Base Sepolia USDC. No ETH needed — the x402.org facilitat
   - **Only bots/crawlers** (default): bots only, via `jaybizzle/crawler-detect`.
 - On any frontend request that matches both audience and mode, responds HTTP 402 with a `PAYMENT-REQUIRED` header and a JSON body, unless the request carries a valid `PAYMENT-SIGNATURE` (verified + settled via x402.org) or a live grant.
 
+Outside the paywalled permalink, a paywalled post's content is replaced with its teaser (manual excerpt or first 55 words) and a link to the post: feeds, home/archive/search listings, secondary loops and the REST API. Payment and grants only unlock the permalink of the post they were paid for. While a paywall mode is on, Latest Posts blocks set to "full post" render excerpts, because that block skips `the_content`. Password-protected posts never expose a teaser.
+
+Responses for paywalled posts (402, grant, settlement or bypass), and listings that include them, send no-store cache headers and define `DONOTCACHEPAGE`. A CDN set to ignore origin cache headers can still store an unlocked page; exclude paywalled URLs there.
+
 Renaming the category in settings does not relabel existing posts — reassign them yourself if you rename.
 
 ## Extending

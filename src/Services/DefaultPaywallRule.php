@@ -24,8 +24,8 @@ use X402Pay\Settings\SettingsRepository;
  *                         known crawler, unless `paywall_probe` is set in
  *                         context (valid settings self-check — same trust as
  *                         the probe nonce header on the controller) or
- *                         {@see self::CTX_KEY_ADMIN_BAR_SCOPE} is set (admin bar
- *                         only: "is this post in the configured paywall mode?").
+ *                         {@see self::CTX_KEY_ADMIN_BAR_SCOPE} is set ("is this
+ *                         post in the configured paywall mode?").
  *
  * Mode is checked first so the disabled state short-circuits before any
  * audience or post lookup.
@@ -35,7 +35,8 @@ final class DefaultPaywallRule {
 	/**
 	 * Request context key: when set (truthy), `bots` audience does not
 	 * short-circuit humans — used by the admin bar so editors can see
-	 * in-scope posts while audience remains "only bots" for real requests.
+	 * in-scope posts, and by the controller to keep responses for in-scope
+	 * posts out of shared caches whatever the audience.
 	 */
 	public const CTX_KEY_ADMIN_BAR_SCOPE = 'admin_bar_scope';
 

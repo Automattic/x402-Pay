@@ -12,10 +12,12 @@ namespace X402Pay\Http;
 use X402Pay\Facilitator\Facilitator;
 use X402Pay\Facilitator\FacilitatorResolver;
 use X402Pay\Payment\PaymentProviderRegistry;
+use X402Pay\Services\DefaultPaywallRule;
 use X402Pay\Services\GrantStore;
 use X402Pay\Services\PaywallClientProfile;
 use X402Pay\Services\PaymentRequirementsBuilder;
 use X402Pay\Services\PaymentSettlementNotifier;
+use X402Pay\Services\PaywallTeaser;
 use X402Pay\Services\RuleResolver;
 use X402Pay\Services\X402HeaderCodec;
 use X402Pay\Settings\SettingsRepository;
@@ -90,6 +92,8 @@ final class PaywallController {
 	/** Set on the paywall enforcement path for Phase B; unused in Phase A beyond {@see self::CLIENT_PROFILE_FILTER}. */
 	private ?PaywallClientProfile $client_profile = null;
 
+	private int $unlocked_post_id = 0;
+
 	public function __construct(
 		private readonly RuleResolver $rules,
 		private readonly GrantStore $grants,
@@ -143,50 +147,29 @@ final class PaywallController {
 	 *              `Sec-Fetch-Dest` when built by {@see \X402Pay\Plugin::boot()} (empty string if absent).
 	 */
 	public function handle( array $request ): void {
-		$this->client_profile = null;
-		$paywall_probe        = $this->valid_paywall_probe_header( $request );
-		$rule                 = $this->rules->resolve(
-			array(
-				'path'          => $request['path'],
-				'method'        => $request['method'],
-				'post_id'       => $request['post_id'],
-				'singular'      => ! empty( $request['singular'] ),
-				'paywall_probe' => $paywall_probe,
-			)
-		);
+		$this->client_profile   = null;
+		$this->unlocked_post_id = 0;
+		$paywall_probe          = $this->valid_paywall_probe_header( $request );
+		$ctx                    = $this->rule_context( $request, $paywall_probe );
+		$rule                   = $this->rules->resolve( $ctx );
+		if ( null !== $rule || $this->in_scope( $ctx ) ) {
+			self::prevent_caching();
+		}
 		if ( null === $rule ) {
 			return;
 		}
 
-		// Administrators bypass by default so they can preview and manage
-		// paywalled content. Extenders can widen or narrow this via the
-		// `x402_pay_bypass_paywall` filter (e.g. let post editors through,
-		// or force admins to pay for audit reasons). A valid probe header
-		// forces the default to "do not bypass" so admins can self-test 402.
-		$default_bypass = current_user_can( 'manage_options' );
-		if ( $paywall_probe ) {
-			$default_bypass = false;
-		}
-		if ( (bool) apply_filters( self::BYPASS_HOOK, $default_bypass, $request, $rule ) ) {
+		if ( $this->bypassed( $request, $rule, $paywall_probe ) || ! $this->is_enforceable() ) {
 			return;
 		}
-
 		$facilitator = $this->facilitator();
-		if ( null === $facilitator ) {
-			// No facilitator selected or resolved — paywall is inert.
-			return;
-		}
+		$pay_to      = $this->settings->resolved_pay_to_address();
 
-		$pay_to = $this->settings->resolved_pay_to_address();
-		if ( ! SettingsRepository::is_valid_evm_address( $pay_to ) ) {
-			// No valid receiving wallet configured — do not ask visitors to sign
-			// a payment that cannot safely settle to the publisher.
-			return;
-		}
-
+		$post_id     = (int) $request['post_id'];
 		$grant_token = $this->extract_grant_token( $request );
 		$grant_scope = $this->grant_scope( $request );
-		if ( '' !== $grant_token && $this->grants->redeem( $grant_token, $grant_scope ) ) {
+		if ( '' !== $grant_token && $this->grants->redeem( $grant_token, $grant_scope, $post_id ) ) {
+			$this->unlocked_post_id = $post_id;
 			return;
 		}
 
@@ -243,6 +226,7 @@ final class PaywallController {
 		$wallet = $this->extract_wallet( $payload );
 		$token  = $this->grants->issue(
 			$grant_scope,
+			$post_id,
 			$rule['ttl'],
 			array(
 				'transaction' => $settle['transaction'] ?? null,
@@ -252,6 +236,7 @@ final class PaywallController {
 		if ( '' !== $token ) {
 			$this->emit_grant_response_headers( $token, $request['path'], $rule['ttl'] );
 		}
+		$this->unlocked_post_id = $post_id;
 
 		$receipt = X402HeaderCodec::encode(
 			array(
@@ -278,6 +263,103 @@ final class PaywallController {
 				'payer_wallet' => $wallet,
 			)
 		);
+	}
+
+	/**
+	 * Whether this request must not see the post's content, judged as if the client had requested the post's permalink.
+	 */
+	public function is_locked( int $post_id ): bool {
+		if ( $post_id <= 0 || $post_id === $this->unlocked_post_id ) {
+			return false;
+		}
+		$request = $this->permalink_request( $post_id );
+		$rule    = $this->rules->resolve( $this->rule_context( $request, false ) );
+		if ( null === $rule ) {
+			return false;
+		}
+		return ! $this->bypassed( $request, $rule, false ) && $this->is_enforceable();
+	}
+
+	/**
+	 * Mark the current response as not cacheable when the post falls under the paywall for any audience.
+	 */
+	public function mark_uncacheable_if_in_scope( int $post_id ): void {
+		if ( $post_id > 0 && $this->in_scope( $this->rule_context( $this->permalink_request( $post_id ), false ) ) ) {
+			self::prevent_caching();
+		}
+	}
+
+	/**
+	 * Tell browsers, shared caches and page-cache plugins not to store the response.
+	 */
+	public static function prevent_caching(): void {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+		}
+	}
+
+	/**
+	 * Build the rule-filter context for a paywall request.
+	 *
+	 * @param array<string,mixed> $request
+	 * @return array<string,mixed>
+	 */
+	private function rule_context( array $request, bool $paywall_probe ): array {
+		return array(
+			'path'          => $request['path'],
+			'method'        => $request['method'],
+			'post_id'       => $request['post_id'],
+			'singular'      => ! empty( $request['singular'] ),
+			'paywall_probe' => $paywall_probe,
+		);
+	}
+
+	/**
+	 * Whether a rule applies to the context when the audience setting is ignored.
+	 *
+	 * @param array<string,mixed> $ctx
+	 */
+	private function in_scope( array $ctx ): bool {
+		return null !== $this->rules->resolve( array( DefaultPaywallRule::CTX_KEY_ADMIN_BAR_SCOPE => true ) + $ctx );
+	}
+
+	/**
+	 * Build a paywall request equivalent to a GET of the post's permalink.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function permalink_request( int $post_id ): array {
+		$url = (string) get_permalink( $post_id );
+		return array(
+			'path'         => (string) ( wp_parse_url( $url, PHP_URL_PATH ) ?? '/' ),
+			'resource_url' => $url,
+			'method'       => 'GET',
+			'post_id'      => $post_id,
+			'singular'     => true,
+			'headers'      => array(),
+		);
+	}
+
+	/**
+	 * Whether the current user skips the paywall, via the default admin capability or the bypass filter.
+	 *
+	 * @param array<string,mixed> $request
+	 * @param array<string,mixed> $rule
+	 */
+	private function bypassed( array $request, array $rule, bool $paywall_probe ): bool {
+		$default_bypass = ! $paywall_probe && current_user_can( 'manage_options' );
+		return (bool) apply_filters( self::BYPASS_HOOK, $default_bypass, $request, $rule );
+	}
+
+	/**
+	 * Whether a facilitator and a valid receiving wallet are configured, so the paywall can take payments.
+	 */
+	private function is_enforceable(): bool {
+		return null !== $this->facilitator()
+			&& SettingsRepository::is_valid_evm_address( $this->settings->resolved_pay_to_address() );
 	}
 
 	/**
@@ -333,7 +415,7 @@ final class PaywallController {
 		$post_id = (int) ( $request['post_id'] ?? 0 );
 		$excerpt = (string) apply_filters(
 			self::EXCERPT_TEXT_FILTER,
-			$this->paywall_excerpt_fragment( $post_id ),
+			PaywallTeaser::for_post( $post_id ),
 			$post_id,
 			$request
 		);
@@ -996,33 +1078,6 @@ final class PaywallController {
 		background: var(--x402-pay-bg);
 	}
 CSS;
-	}
-
-	private function paywall_excerpt_fragment( int $post_id ): string {
-		if ( $post_id <= 0 || ! function_exists( 'get_post' ) ) {
-			return '';
-		}
-		$post = get_post( $post_id );
-		if ( ! is_object( $post ) || ! isset( $post->ID ) ) {
-			return '';
-		}
-		$manual = isset( $post->post_excerpt ) ? trim( (string) $post->post_excerpt ) : '';
-		if ( '' !== $manual ) {
-			return $manual;
-		}
-		$content = isset( $post->post_content ) ? (string) $post->post_content : '';
-		if ( '' === $content ) {
-			return '';
-		}
-		$stripped = wp_strip_all_tags( $content );
-		if ( function_exists( 'wp_trim_words' ) ) {
-			return (string) wp_trim_words( $stripped, 55, '…' );
-		}
-		$words = preg_split( '/\s+/u', $stripped, -1, PREG_SPLIT_NO_EMPTY );
-		if ( ! is_array( $words ) || count( $words ) <= 55 ) {
-			return $stripped;
-		}
-		return implode( ' ', array_slice( $words, 0, 55 ) ) . '…';
 	}
 
 	/**
