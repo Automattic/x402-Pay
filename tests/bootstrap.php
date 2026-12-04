@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
 if ( ! defined( 'X402_PAY_FILE' ) ) {
 	define( 'X402_PAY_FILE', __DIR__ . '/../x402-pay.php' );
 }
