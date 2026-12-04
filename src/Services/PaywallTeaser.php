@@ -38,6 +38,7 @@ final class PaywallTeaser {
 		if ( '' === $content ) {
 			return '';
 		}
+		$content = excerpt_remove_footnotes( excerpt_remove_blocks( strip_shortcodes( $content ) ) );
 		return (string) wp_trim_words( wp_strip_all_tags( $content ), self::WORDS, '…' );
 	}
 }

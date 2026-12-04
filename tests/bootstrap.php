@@ -300,6 +300,21 @@ if ( ! function_exists( 'get_post' ) ) {
 		return $obj;
 	}
 }
+if ( ! function_exists( 'strip_shortcodes' ) ) {
+	function strip_shortcodes( string $content ): string {
+		return $content;
+	}
+}
+if ( ! function_exists( 'excerpt_remove_blocks' ) ) {
+	function excerpt_remove_blocks( string $content ): string {
+		return $content;
+	}
+}
+if ( ! function_exists( 'excerpt_remove_footnotes' ) ) {
+	function excerpt_remove_footnotes( string $content ): string {
+		return $content;
+	}
+}
 if ( ! function_exists( 'post_password_required' ) ) {
 	function post_password_required( $post = null ): bool {
 		$post = get_post( $post );

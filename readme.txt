@@ -83,7 +83,7 @@ Outside the paywalled permalink, the content of a paywalled post is replaced wit
 
 = Does the paywall work with page caches and CDNs? =
 
-Responses for paywalled posts, and listings that include them, send no-store cache headers and set `DONOTCACHEPAGE`. A CDN configured to ignore origin cache headers can still store an unlocked page; exclude paywalled URLs from it.
+Responses for paywalled posts send no-store cache headers and set `DONOTCACHEPAGE`. Listings that include paywalled posts do the same in "Only bots" mode, or when the visitor sees unlocked content; otherwise they stay cacheable. A CDN configured to ignore origin cache headers can still store an unlocked page; exclude paywalled URLs from it.
 
 = Do I need ETH to receive payments? =
 

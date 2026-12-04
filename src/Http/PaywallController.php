@@ -159,13 +159,17 @@ final class PaywallController {
 			return;
 		}
 
-		if ( $this->bypassed( $request, $rule, $paywall_probe ) || ! $this->is_enforceable() ) {
+		$post_id = (int) $request['post_id'];
+		if ( $this->bypassed( $request, $rule, $paywall_probe ) ) {
+			$this->unlocked_post_id = $post_id;
+			return;
+		}
+		if ( ! $this->is_enforceable() ) {
 			return;
 		}
 		$facilitator = $this->facilitator();
 		$pay_to      = $this->settings->resolved_pay_to_address();
 
-		$post_id     = (int) $request['post_id'];
 		$grant_token = $this->extract_grant_token( $request );
 		$grant_scope = $this->grant_scope( $request );
 		if ( '' !== $grant_token && $this->grants->redeem( $grant_token, $grant_scope, $post_id ) ) {
@@ -281,10 +285,13 @@ final class PaywallController {
 	}
 
 	/**
-	 * Mark the current response as not cacheable when the post falls under the paywall for any audience.
+	 * Mark the current response as not cacheable when other visitors could see this post's content differently.
 	 */
-	public function mark_uncacheable_if_in_scope( int $post_id ): void {
-		if ( $post_id > 0 && $this->in_scope( $this->rule_context( $this->permalink_request( $post_id ), false ) ) ) {
+	public function mark_uncacheable_if_content_varies( int $post_id ): void {
+		if ( $post_id <= 0 || ! $this->in_scope( $this->rule_context( $this->permalink_request( $post_id ), false ) ) ) {
+			return;
+		}
+		if ( SettingsRepository::AUDIENCE_BOTS === $this->settings->paywall_audience() || ! $this->is_locked( $post_id ) ) {
 			self::prevent_caching();
 		}
 	}
